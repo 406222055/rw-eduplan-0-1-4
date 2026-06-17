@@ -5,6 +5,7 @@ const state = {
   assignments: [],
   submissions: [],
   progress: [],
+  assignmentMode: "single",
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -48,6 +49,20 @@ function fillSelects() {
   $('select[name="assignmentId"]').innerHTML = state.assignments
     .map((item) => `<option value="${item.id}">${item.title} · ${item.className}</option>`)
     .join("");
+  const classCheckboxes = state.classes
+    .map(
+      (item) => `
+      <label>
+        <input type="checkbox" name="classIds" value="${item.id}" />
+        <span>${item.name}</span>
+      </label>
+    `,
+    )
+    .join("");
+  const checkboxesContainer = $("#classCheckboxes");
+  if (checkboxesContainer) {
+    checkboxesContainer.innerHTML = classCheckboxes;
+  }
 }
 
 function renderSummary(summary) {
@@ -202,14 +217,95 @@ function bindTabs() {
   });
 }
 
+function getSelectedClassIds() {
+  return Array.from(document.querySelectorAll('input[name="classIds"]:checked')).map(
+    (input) => input.value,
+  );
+}
+
+function showBatchResults(results) {
+  const form = $("#assignmentForm");
+  let resultsBox = form.querySelector(".batch-results");
+  if (!resultsBox) {
+    resultsBox = document.createElement("div");
+    resultsBox.className = "batch-results";
+    form.appendChild(resultsBox);
+  }
+  resultsBox.innerHTML = results
+    .map(
+      (item) => `
+      <div class="batch-result-item ${item.success ? "success" : "error"}">
+        <span>${item.success ? "✓" : "✗"}</span>
+        <span>${item.className}：${item.success ? "发布成功" : item.error || "发布失败"}</span>
+      </div>
+    `,
+    )
+    .join("");
+}
+
+async function submitBatchAssignment(form) {
+  const data = formData(form);
+  const classIds = getSelectedClassIds();
+  if (classIds.length === 0) {
+    toast("请至少选择一个班级");
+    return;
+  }
+  try {
+    const result = await request("/api/assignments/batch", {
+      method: "POST",
+      body: JSON.stringify({
+        title: data.title,
+        classIds,
+        teacherId: data.teacherId,
+        dueDate: data.dueDate,
+        description: data.description,
+      }),
+    });
+    form.reset();
+    await load();
+    showBatchResults(result.results);
+    toast(`批量发布完成：成功 ${result.successCount} 个班级`);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function bindAssignmentModeSwitch() {
+  $$(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.mode;
+      state.assignmentMode = mode;
+      $$(".mode-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      const form = $("#assignmentForm");
+      const submitBtn = $("#assignmentSubmitBtn");
+      if (mode === "batch") {
+        form.classList.add("batch-mode");
+        submitBtn.textContent = "批量发布作业";
+      } else {
+        form.classList.remove("batch-mode");
+        submitBtn.textContent = "发布作业";
+      }
+      const resultsBox = form.querySelector(".batch-results");
+      if (resultsBox) resultsBox.remove();
+    });
+  });
+}
+
 function bindForms() {
+  bindAssignmentModeSwitch();
+
   $("#scheduleForm").addEventListener("submit", (event) => {
     event.preventDefault();
     submitForm(event.currentTarget, "/api/schedules", "排课已保存");
   });
   $("#assignmentForm").addEventListener("submit", (event) => {
     event.preventDefault();
-    submitForm(event.currentTarget, "/api/assignments", "作业已发布");
+    if (state.assignmentMode === "batch") {
+      submitBatchAssignment(event.currentTarget);
+    } else {
+      submitForm(event.currentTarget, "/api/assignments", "作业已发布");
+    }
   });
   $("#submissionForm").addEventListener("submit", (event) => {
     event.preventDefault();

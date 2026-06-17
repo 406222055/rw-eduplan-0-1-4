@@ -40,13 +40,18 @@
         </div>
 
         <div class="panel" id="assignmentPanel">
+          <div class="assignment-mode-switch">
+            <button class="mode-btn active" data-mode="single">单个发布</button>
+            <button class="mode-btn" data-mode="batch">批量发布</button>
+          </div>
           <form id="assignmentForm" class="form-grid">
             <label>作业标题<input name="title" required placeholder="例：阅读理解第 3 组" /></label>
-            <label>班级<select name="classId" required></select></label>
+            <label class="single-only">班级<select name="classId" required></select></label>
             <label>老师<select name="teacherId" required></select></label>
             <label>截止日期<input name="dueDate" required type="date" /></label>
             <label class="wide">作业要求<textarea name="description" required placeholder="写清楚提交内容和要求"></textarea></label>
-            <button type="submit">发布作业</button>
+            <div class="batch-only class-checkboxes" id="classCheckboxes"></div>
+            <button type="submit" id="assignmentSubmitBtn">发布作业</button>
           </form>
           <div class="list" id="assignmentList"></div>
         </div>

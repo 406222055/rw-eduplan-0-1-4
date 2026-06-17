@@ -338,6 +338,56 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 201, withLookups(data, assignment));
     }
 
+    if (req.method === "POST" && pathname === "/api/assignments/batch") {
+      assertFields(payload, ["title", "classIds", "teacherId", "dueDate", "description"]);
+      if (!Array.isArray(payload.classIds) || payload.classIds.length === 0) {
+        const error = new Error("请至少选择一个班级");
+        error.statusCode = 400;
+        throw error;
+      }
+      const validClassIds = payload.classIds.filter((classId) =>
+        data.classes.some((entry) => entry.id === classId),
+      );
+      if (validClassIds.length === 0) {
+        const error = new Error("未找到有效的班级");
+        error.statusCode = 400;
+        throw error;
+      }
+      const assignments = validClassIds.map((classId) =>
+        createAssignment({
+          title: payload.title,
+          classId,
+          teacherId: payload.teacherId,
+          dueDate: payload.dueDate,
+          description: payload.description,
+        }),
+      );
+      const snapshot = JSON.parse(JSON.stringify(data.assignments));
+      try {
+        assignments.forEach((assignment) => data.assignments.push(assignment));
+        writeData(data);
+      } catch (writeError) {
+        data.assignments = snapshot;
+        const error = new Error("批量发布失败，已回滚");
+        error.statusCode = 500;
+        throw error;
+      }
+      const results = validClassIds.map((classId, index) => {
+        const classInfo = data.classes.find((entry) => entry.id === classId);
+        return {
+          classId,
+          className: classInfo ? classInfo.name : "未知班级",
+          success: true,
+          assignment: withLookups(data, assignments[index]),
+        };
+      });
+      return sendJson(res, 201, {
+        total: results.length,
+        successCount: results.length,
+        results,
+      });
+    }
+
     if (req.method === "POST" && pathname === "/api/submissions") {
       if (!data.assignments.some((item) => item.id === payload.assignmentId)) {
         return sendJson(res, 404, { message: "作业不存在" });
