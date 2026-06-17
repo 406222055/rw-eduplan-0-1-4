@@ -345,15 +345,20 @@ async function handleApi(req, res, pathname) {
         error.statusCode = 400;
         throw error;
       }
-      const validClassIds = payload.classIds.filter((classId) =>
-        data.classes.some((entry) => entry.id === classId),
+      const invalidClassIds = payload.classIds.filter(
+        (classId) => !data.classes.some((entry) => entry.id === classId),
       );
-      if (validClassIds.length === 0) {
-        const error = new Error("未找到有效的班级");
+      if (invalidClassIds.length > 0) {
+        const error = new Error(`以下班级不存在：${invalidClassIds.join("、")}，批量发布已取消`);
         error.statusCode = 400;
         throw error;
       }
-      const assignments = validClassIds.map((classId) =>
+      if (!data.teachers.some((entry) => entry.id === payload.teacherId)) {
+        const error = new Error("指定的老师不存在，批量发布已取消");
+        error.statusCode = 400;
+        throw error;
+      }
+      const assignments = payload.classIds.map((classId) =>
         createAssignment({
           title: payload.title,
           classId,
@@ -362,17 +367,17 @@ async function handleApi(req, res, pathname) {
           description: payload.description,
         }),
       );
-      const snapshot = JSON.parse(JSON.stringify(data.assignments));
+      const snapshot = JSON.parse(JSON.stringify(data));
       try {
         assignments.forEach((assignment) => data.assignments.push(assignment));
         writeData(data);
       } catch (writeError) {
-        data.assignments = snapshot;
-        const error = new Error("批量发布失败，已回滚");
+        Object.assign(data, snapshot);
+        const error = new Error("批量发布写入失败，已回滚，无任何记录新增");
         error.statusCode = 500;
         throw error;
       }
-      const results = validClassIds.map((classId, index) => {
+      const results = payload.classIds.map((classId, index) => {
         const classInfo = data.classes.find((entry) => entry.id === classId);
         return {
           classId,

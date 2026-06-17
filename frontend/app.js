@@ -243,6 +243,27 @@ function showBatchResults(results) {
     .join("");
 }
 
+function showBatchError(classIds, message) {
+  const form = $("#assignmentForm");
+  let resultsBox = form.querySelector(".batch-results");
+  if (!resultsBox) {
+    resultsBox = document.createElement("div");
+    resultsBox.className = "batch-results";
+    form.appendChild(resultsBox);
+  }
+  const items = classIds.map((classId) => {
+    const classInfo = state.classes.find((c) => c.id === classId);
+    const className = classInfo ? classInfo.name : classId;
+    return `
+      <div class="batch-result-item error">
+        <span>✗</span>
+        <span>${className}：${message}</span>
+      </div>
+    `;
+  });
+  resultsBox.innerHTML = items.join("");
+}
+
 async function submitBatchAssignment(form) {
   const data = formData(form);
   const classIds = getSelectedClassIds();
@@ -250,6 +271,8 @@ async function submitBatchAssignment(form) {
     toast("请至少选择一个班级");
     return;
   }
+  const previousResults = form.querySelector(".batch-results");
+  if (previousResults) previousResults.remove();
   try {
     const result = await request("/api/assignments/batch", {
       method: "POST",
@@ -264,9 +287,11 @@ async function submitBatchAssignment(form) {
     form.reset();
     await load();
     showBatchResults(result.results);
-    toast(`批量发布完成：成功 ${result.successCount} 个班级`);
+    toast(`批量发布完成：全部 ${result.successCount} 个班级发布成功`);
   } catch (error) {
-    toast(error.message);
+    await load();
+    showBatchError(classIds, error.message);
+    toast(`批量发布失败：${error.message}`);
   }
 }
 
